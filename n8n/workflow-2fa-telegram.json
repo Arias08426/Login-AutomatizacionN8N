@@ -1,0 +1,166 @@
+{
+  "name": "2FA Telegram - Sistema de Login",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "2fa-telegram",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "name": "Webhook 2FA",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [
+        250,
+        300
+      ],
+      "webhookId": "2fa-telegram"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Procesar datos recibidos del backend\nconst body = $input.item.json.body;\n\nconsole.log('=== Webhook 2FA Recibido ===');\nconsole.log('Body completo:', JSON.stringify(body, null, 2));\n\n// Validar que body existe\nif (!body) {\n  throw new Error('No se recibieron datos en el body');\n}\n\n// Validar campos requeridos\nif (!body.userId) {\n  throw new Error('userId es requerido');\n}\n\nif (!body.telegramChatId) {\n  throw new Error('telegramChatId es requerido');\n}\n\nif (!body.code) {\n  throw new Error('code es requerido');\n}\n\n// Validar formato del código (6 dígitos)\nif (!/^\\d{6}$/.test(body.code)) {\n  throw new Error('El código debe tener 6 dígitos');\n}\n\nconsole.log('Código validado:', body.code);\nconsole.log('Chat ID:', body.telegramChatId);\nconsole.log('Usuario:', body.userId);\n\n// Preparar mensaje formateado\nconst mensaje = `🔐 *Código de Verificación 2FA*\\n\\n✅ Tu código de autenticación es:\\n\\n*${body.code}*\\n\\n⏱️ Este código expira en 5 minutos.\\n🔒 No compartas este código con nadie.\\n\\n_Si no solicitaste este código, ignora este mensaje._`;\n\n// Retornar datos procesados\nreturn {\n  chatId: body.telegramChatId,\n  message: mensaje,\n  code: body.code,\n  userId: body.userId,\n  timestamp: body.timestamp || new Date().toISOString(),\n  parseMode: 'Markdown'\n};"
+      },
+      "id": "b2c3d4e5-f6g7-8901-bcde-f12345678901",
+      "name": "Procesar Datos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "c3d4e5f6-g7h8-9012-cdef-123456789012",
+      "name": "Enviar a Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.1,
+      "position": [
+        670,
+        300
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram_credentials",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 200,
+        "responseBody": "={{ { \"success\": true, \"message\": \"Código enviado exitosamente a Telegram\", \"userId\": $json.userId, \"timestamp\": $json.timestamp } }}"
+      },
+      "id": "d4e5f6g7-h8i9-0123-defg-234567890123",
+      "name": "Respuesta Exitosa",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 500,
+        "responseBody": "={{ { \"success\": false, \"message\": \"Error al enviar el código\", \"error\": $json.error || 'Error desconocido', \"timestamp\": new Date().toISOString() } }}"
+      },
+      "id": "e5f6g7h8-i9j0-1234-efgh-345678901234",
+      "name": "Respuesta Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        880,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Capturar error y formatearlo\nconst error = $input.item.json.error || $input.item.json;\n\nconsole.error('=== Error en Workflow 2FA ===');\nconsole.error('Error:', error);\n\nreturn {\n  error: error.message || JSON.stringify(error),\n  timestamp: new Date().toISOString(),\n  success: false\n};"
+      },
+      "id": "f6g7h8i9-j0k1-2345-fghi-456789012345",
+      "name": "Manejar Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        670,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook 2FA": {
+      "main": [
+        [
+          {
+            "node": "Procesar Datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Procesar Datos": {
+      "main": [
+        [
+          {
+            "node": "Enviar a Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar a Telegram": {
+      "main": [
+        [
+          {
+            "node": "Respuesta Exitosa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manejar Error": {
+      "main": [
+        [
+          {
+            "node": "Respuesta Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": ""
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "createdAt": "2025-11-25T00:00:00.000Z",
+      "updatedAt": "2025-11-25T00:00:00.000Z",
+      "id": "1",
+      "name": "Authentication"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2025-11-25T22:00:00.000Z",
+  "versionId": "1"
+}
